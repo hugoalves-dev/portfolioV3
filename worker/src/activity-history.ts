@@ -2,6 +2,10 @@ import {
   type LiveActivityResponse,
   parseLiveActivity,
 } from "../../lib/live-activity.ts";
+import {
+  isPlayableSteamApp,
+  type SteamAppLookup,
+} from "./providers/steam-store.ts";
 import type { MonitorStateStore, ProviderResult } from "./types.ts";
 
 type CodingData = NonNullable<LiveActivityResponse["coding"]>;
@@ -10,7 +14,11 @@ type Snapshot<T> = { savedAt: number; data: T };
 
 export const HISTORY_REFRESH_MS = 10 * 60000;
 export const HISTORY_TTL_SECONDS = 90 * 24 * 60 * 60;
-const key = (provider: "coding" | "steam") => `activity-history:${provider}`;
+// The old Steam key may contain activity that was never classified.
+const key = (provider: "coding" | "steam") =>
+  provider === "steam"
+    ? "activity-history:steam:v2"
+    : "activity-history:coding";
 
 async function recall<K extends "coding" | "steam">(
   store: MonitorStateStore,
@@ -92,8 +100,17 @@ export async function withSteamHistory(
   result: ProviderResult<"steam">,
   store: MonitorStateStore | undefined,
   now: number,
+  lookupApp: SteamAppLookup,
 ): Promise<ProviderResult<"steam">> {
-  if (!store || result.state === "unconfigured") return result;
+  if (result.state !== "available" && result.state !== "empty") return result;
+  if (
+    result.state === "available" &&
+    (!result.data?.appId ||
+      !isPlayableSteamApp(await lookupApp(result.data.appId)))
+  )
+    result = { state: "empty" };
+  if (!store) return result;
+
   try {
     const stored = await recall(store, "steam");
     if (result.data?.isPlaying) {
@@ -101,7 +118,10 @@ export async function withSteamHistory(
       await remember(store, "steam", stored, data, steamIdentity, now);
       return { ...result, data };
     }
-    if (stored && (result.state === "available" || result.state === "empty"))
+    if (
+      stored?.data.appId &&
+      isPlayableSteamApp(await lookupApp(stored.data.appId))
+    )
       return { state: "available", data: { ...stored.data, isPlaying: false } };
   } catch {
     console.error("activity_history_error", { provider: "steam" });

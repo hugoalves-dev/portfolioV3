@@ -3,6 +3,7 @@ import { withCodingHistory, withSteamHistory } from "./activity-history.ts";
 import { getSimkl } from "./providers/simkl.ts";
 import { getSpotify } from "./providers/spotify.ts";
 import { getSteam } from "./providers/steam.ts";
+import { createSteamAppLookup } from "./providers/steam-store.ts";
 import { getCoding } from "./providers/wakatime.ts";
 import type { Env, ProviderDependencies, ProviderResult } from "./types.ts";
 
@@ -10,11 +11,12 @@ export async function collectActivity(
   env: Env,
   deps: ProviderDependencies,
 ): Promise<LiveActivityResponse> {
+  const lookupSteamApp = createSteamAppLookup(env.ACTIVITY_MONITOR_STATE, deps);
   const results = await Promise.allSettled([
     getCoding(env, deps),
     getSpotify(env, deps),
     getSimkl(env, deps),
-    getSteam(env, deps),
+    getSteam(env, deps, lookupSteamApp),
   ]);
   const [liveCoding, spotify, simkl, liveSteam] = results.map((r) =>
     r.status === "fulfilled" ? r.value : { state: "unavailable" as const },
@@ -29,6 +31,7 @@ export async function collectActivity(
       liveSteam as ProviderResult<"steam">,
       env.ACTIVITY_MONITOR_STATE,
       deps.now(),
+      lookupSteamApp,
     ),
   ]);
   return {
