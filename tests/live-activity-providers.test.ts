@@ -10,7 +10,10 @@ import {
   SpotifyTokenError,
   spotifyAgeStage,
 } from "../worker/src/spotify-token.ts";
-import type { ProviderDependencies } from "../worker/src/types.ts";
+import type {
+  MonitorStateStore,
+  ProviderDependencies,
+} from "../worker/src/types.ts";
 
 const now = Date.parse("2026-10-07T12:00:00Z");
 function deps(
@@ -561,18 +564,20 @@ test("Steam detects current game and recent fallback without exposing Steam ID",
                 ],
               },
             }
-          : {
-              response: {
-                games: [
-                  {
-                    appid: 730,
-                    name: "Counter-Strike",
-                    playtime_2weeks: 20,
-                    img_icon_url: "abc",
-                  },
-                ],
+          : url.hostname === "store.steampowered.com"
+            ? steamDetails(url.searchParams.get("appids"), "game")
+            : {
+                response: {
+                  games: [
+                    {
+                      appid: 730,
+                      name: "Counter-Strike",
+                      playtime_2weeks: 20,
+                      img_icon_url: "abc",
+                    },
+                  ],
+                },
               },
-            },
       ),
     );
     assert.equal(result.data?.isPlaying, current);
@@ -581,6 +586,161 @@ test("Steam detects current game and recent fallback without exposing Steam ID",
     assert.ok(!JSON.stringify(result).includes("steam-secret"));
   }
 });
+const steamEnv = {
+  STEAM_API_KEY: "steam-secret",
+  STEAM_ID: "76561198000000000",
+};
+const steamCover = "https://shared.akamai.steamstatic.com/header.jpg";
+
+function steamDetails(id: string | null, type?: string) {
+  assert.ok(id);
+  return { [id]: { success: true, data: { type, header_image: steamCover } } };
+}
+
+test("Steam exposes games, DLCs and demos with Store covers", async () => {
+  for (const type of ["game", "dlc", "demo"]) {
+    for (const current of [true, false]) {
+      const result = await getSteam(
+        steamEnv,
+        deps((url) => {
+          if (url.pathname.includes("GetPlayerSummaries"))
+            return {
+              response: {
+                players: [current ? { gameid: "10", gameextrainfo: type } : {}],
+              },
+            };
+          if (url.hostname === "store.steampowered.com")
+            return steamDetails(url.searchParams.get("appids"), type);
+          return { response: { games: [{ appid: 10, name: type }] } };
+        }),
+      );
+      assert.equal(result.state, "available");
+      assert.equal(result.data?.appId, "10");
+      assert.equal(result.data?.isPlaying, current);
+      assert.equal(result.data?.coverUrl, steamCover);
+    }
+  }
+});
+
+test("Steam skips excluded activity and selects the highest-ranked eligible recent app", async () => {
+  const result = await getSteam(
+    steamEnv,
+    deps((url) => {
+      if (url.pathname.includes("GetPlayerSummaries"))
+        return {
+          response: { players: [{ gameid: "10", gameextrainfo: "Editor" }] },
+        };
+      if (url.hostname === "store.steampowered.com") {
+        const id = url.searchParams.get("appids");
+        const types: Record<string, string> = {
+          "10": "software",
+          "20": "tool",
+          "30": "music",
+          "40": "demo",
+          "50": "dlc",
+        };
+        return steamDetails(id, types[id ?? ""]);
+      }
+      return {
+        response: {
+          games: [50, 30, 20, 10, 40].map((appid) => ({
+            appid,
+            name: `App ${appid}`,
+            playtime_2weeks: appid < 40 ? 100 : 20,
+          })),
+        },
+      };
+    }),
+  );
+  assert.equal(result.data?.appId, "40");
+  assert.equal(result.data?.isPlaying, false);
+  assert.ok(!JSON.stringify(result).includes("Editor"));
+});
+
+test("Steam fails closed when metadata is unknown, missing or unavailable", async () => {
+  for (const metadata of [
+    steamDetails("10", "future-type"),
+    steamDetails("10"),
+    { "10": { success: false } },
+    new Response(null, { status: 503 }),
+  ]) {
+    const result = await getSteam(
+      steamEnv,
+      deps((url) => {
+        if (url.pathname.includes("GetPlayerSummaries"))
+          return {
+            response: { players: [{ gameid: "10", gameextrainfo: "Hidden" }] },
+          };
+        if (url.hostname === "store.steampowered.com") return metadata;
+        return { response: { games: [{ appid: 10, name: "Hidden" }] } };
+      }),
+    );
+    assert.deepEqual(result, { state: "empty" });
+  }
+});
+
+test("Steam bounds Store requests for recent candidates", async () => {
+  const checked: string[] = [];
+  const result = await getSteam(
+    steamEnv,
+    deps((url) => {
+      if (url.pathname.includes("GetPlayerSummaries"))
+        return { response: { players: [{}] } };
+      if (url.hostname === "store.steampowered.com") {
+        const id = url.searchParams.get("appids");
+        assert.ok(id);
+        checked.push(id);
+        return steamDetails(id, "software");
+      }
+      return {
+        response: {
+          games: Array.from({ length: 50 }, (_, i) => ({
+            appid: i + 1,
+            name: "Excluded",
+          })),
+        },
+      };
+    }),
+  );
+  assert.deepEqual(checked, ["1", "2", "3", "4", "5"]);
+  assert.deepEqual(result, { state: "empty" });
+});
+
+test("Steam retries transient Store failures and reuses a successful classification and cover", async () => {
+  const entries = new Map<string, string>();
+  const store: MonitorStateStore = {
+    get: async (key) => entries.get(key) ?? null,
+    put: async (key, value) => {
+      entries.set(key, value);
+    },
+    delete: async (key) => {
+      entries.delete(key);
+    },
+  };
+  let lookups = 0;
+  const dependencies = deps((url) => {
+    if (url.pathname.includes("GetPlayerSummaries"))
+      return {
+        response: { players: [{ gameid: "10", gameextrainfo: "Game" }] },
+      };
+    if (url.hostname === "store.steampowered.com")
+      return ++lookups === 1
+        ? new Response(null, { status: 429 })
+        : steamDetails("10", "game");
+    return { response: { games: [{ appid: 10, name: "Game" }] } };
+  });
+  const env = { ...steamEnv, ACTIVITY_MONITOR_STATE: store };
+  assert.deepEqual(await getSteam(env, dependencies), { state: "empty" });
+  assert.equal((await getSteam(env, dependencies)).data?.coverUrl, steamCover);
+  assert.equal((await getSteam(env, dependencies)).data?.coverUrl, steamCover);
+  assert.equal(lookups, 2);
+  await getSteam(env, {
+    ...dependencies,
+    now: () => now + 24 * 60 * 60 * 1000,
+  });
+  assert.equal(lookups, 3);
+});
+
 test("Steam private and empty profiles do not break the section", async () => {
   assert.equal(
     (

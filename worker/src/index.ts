@@ -85,7 +85,8 @@ export function createActivityHandler(
       headers.set("Access-Control-Max-Age", "600");
       return new Response(null, { status: origin ? 204 : 403, headers });
     }
-    const key = new Request(`${url.origin}/api/activity`);
+    // Ignore responses cached before Steam application types were verified.
+    const key = new Request(`${url.origin}/api/activity?cache-version=2`);
     let cached: Response | undefined;
     try {
       cached = await deps.cache.match(key);

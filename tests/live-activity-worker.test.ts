@@ -86,6 +86,7 @@ test("worker caches sanitized payload for 60 seconds without caching CORS", asyn
   let cached: Response | undefined;
   let storedAt = 0;
   const writes: Promise<unknown>[] = [];
+  const previousCache = Response.json({ steam: { game: "Legacy software" } });
   const handler = createActivityHandler({
     fetch,
     now: () => now,
@@ -103,7 +104,12 @@ test("worker caches sanitized payload for 60 seconds without caching CORS", asyn
       } satisfies LiveActivityResponse;
     },
     cache: {
-      match: async () => (now - storedAt < 60000 ? cached?.clone() : undefined),
+      match: async (key) =>
+        key.url === "https://worker.test/api/activity"
+          ? previousCache.clone()
+          : now - storedAt < 60000
+            ? cached?.clone()
+            : undefined,
       put: async (_key, response) => {
         cached = response.clone();
         storedAt = now;
