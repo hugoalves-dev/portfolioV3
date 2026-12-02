@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { withSteamHistory } from "../worker/src/activity-history.ts";
 import { collectActivity } from "../worker/src/activity.ts";
 import { getSimkl } from "../worker/src/providers/simkl.ts";
 import { getSpotify } from "../worker/src/providers/spotify.ts";
 import { getSteam } from "../worker/src/providers/steam.ts";
+import { createSteamAppLookup } from "../worker/src/providers/steam-store.ts";
 import { getCoding } from "../worker/src/providers/wakatime.ts";
 import {
   refreshSpotifyToken,
@@ -594,7 +596,12 @@ const steamCover = "https://shared.akamai.steamstatic.com/header.jpg";
 
 function steamDetails(id: string | null, type?: string) {
   assert.ok(id);
-  return { [id]: { success: true, data: { type, header_image: steamCover } } };
+  return {
+    [id]: {
+      success: true,
+      data: { type, header_image: steamCover, genres: [{ id: "1" }] },
+    },
+  };
 }
 
 test("Steam exposes games, DLCs and demos with Store covers", async () => {
@@ -739,6 +746,176 @@ test("Steam retries transient Store failures and reuses a successful classificat
     now: () => now + 24 * 60 * 60 * 1000,
   });
   assert.equal(lookups, 3);
+});
+
+
+test("Steam excludes Soundpad and Soundpad Demo from live and recent activity", async () => {
+  const soundpad = {
+    type: "game",
+    genres: [{ id: "52" }, { id: "57" }],
+  };
+  for (const appId of ["629520", "632810"]) {
+    for (const current of [true, false]) {
+      const result = await getSteam(
+        steamEnv,
+        deps((url) => {
+          if (url.pathname.includes("GetPlayerSummaries"))
+            return {
+              response: {
+                players: [
+                  current ? { gameid: appId, gameextrainfo: "Soundpad" } : {},
+                ],
+              },
+            };
+          if (url.hostname === "store.steampowered.com") {
+            const id = url.searchParams.get("appids");
+            if (id === "730") return steamDetails(id, "game");
+            const data =
+              id === "629520"
+                ? soundpad
+                : {
+                    type: "demo",
+                    fullgame: { appid: "629520" },
+                  };
+            return { [String(id)]: { success: true, data } };
+          }
+          return {
+            response: {
+              games: [
+                { appid: Number(appId), name: "Soundpad", playtime_2weeks: 100 },
+                { appid: 730, name: "Counter-Strike", playtime_2weeks: 10 },
+              ],
+            },
+          };
+        }),
+      );
+      assert.equal(result.data?.appId, "730");
+      assert.equal(result.data?.isPlaying, false);
+      assert.ok(!JSON.stringify(result).includes("Soundpad"));
+    }
+  }
+});
+
+test("Steam validates child apps, fails closed, and bounds parent lookups", async () => {
+  for (const type of ["demo", "dlc"]) {
+    const scenarios = [
+      {
+        child: { type, fullgame: { appid: 20 } },
+        parent: { type: "game", genres: [{ id: 1 }] },
+        expected: type,
+      },
+      {
+        child: {
+          type,
+          genres: [{ id: "1" }],
+          fullgame: { appid: "20" },
+        },
+        parent: { type: "game", genres: [{ id: "57" }] },
+        expected: "software",
+      },
+      {
+        child: { type, fullgame: { appid: "20" } },
+        parent: undefined,
+        expected: undefined,
+      },
+      {
+        child: { type, fullgame: { appid: "10" } },
+        parent: undefined,
+        expected: undefined,
+      },
+      {
+        child: { type, fullgame: { appid: "20" } },
+        parent: { type, fullgame: { appid: "10" } },
+        expected: undefined,
+      },
+      {
+        child: { type },
+        parent: undefined,
+        expected: undefined,
+      },
+    ];
+    for (const { child, parent, expected } of scenarios) {
+      let calls = 0;
+      const lookup = createSteamAppLookup(
+        undefined,
+        deps((url) => {
+          calls++;
+          const id = url.searchParams.get("appids");
+          const data = id === "10" ? child : parent;
+          return { [String(id)]: { success: Boolean(data), data } };
+        }),
+      );
+      assert.equal((await lookup("10"))?.type, expected);
+      await lookup("10");
+      assert.ok(calls <= 2);
+    }
+  }
+});
+
+test("Steam rejects software genres even on otherwise game-like apps", async () => {
+  for (const id of [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60]) {
+    const lookup = createSteamAppLookup(
+      undefined,
+      deps(() => ({
+        "10": {
+          success: true,
+          data: { type: "game", genres: [{ id: "23" }, { id }] },
+        },
+      })),
+    );
+    assert.equal((await lookup("10"))?.type, "software");
+  }
+});
+
+test("Steam ignores old type-only cache and rejects saved Soundpad activity", async () => {
+  const entries = new Map<string, string>([
+    [
+      "steam-app:v1:632810",
+      JSON.stringify({ type: "demo", expiresAt: now + 60000 }),
+    ],
+    [
+      "activity-history:steam:v2",
+      JSON.stringify({
+        savedAt: now,
+        data: {
+          appId: "632810",
+          game: "Soundpad Demo",
+          isPlaying: true,
+          observedAt: new Date(now).toISOString(),
+        },
+      }),
+    ],
+  ]);
+  const store: MonitorStateStore = {
+    get: async (key) => entries.get(key) ?? null,
+    put: async (key, value) => {
+      entries.set(key, value);
+    },
+    delete: async (key) => {
+      entries.delete(key);
+    },
+  };
+  let calls = 0;
+  const dependencies = deps((url) => {
+    calls++;
+    const id = url.searchParams.get("appids");
+    const data =
+      id === "632810"
+        ? { type: "demo", fullgame: { appid: 629520 } }
+        : { type: "game", genres: [{ id: "52" }, { id: "57" }] };
+    return { [String(id)]: { success: true, data } };
+  });
+  const lookup = createSteamAppLookup(store, dependencies);
+  assert.deepEqual(
+    await withSteamHistory({ state: "empty" }, store, now, lookup),
+    { state: "empty" },
+  );
+  assert.equal(calls, 2);
+  assert.equal(
+    (await createSteamAppLookup(store, dependencies)("632810"))?.type,
+    "software",
+  );
+  assert.equal(calls, 2);
 });
 
 test("Steam private and empty profiles do not break the section", async () => {
