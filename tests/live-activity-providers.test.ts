@@ -594,7 +594,12 @@ const steamCover = "https://shared.akamai.steamstatic.com/header.jpg";
 
 function steamDetails(id: string | null, type?: string) {
   assert.ok(id);
-  return { [id]: { success: true, data: { type, header_image: steamCover } } };
+  return {
+    [id]: {
+      success: true,
+      data: { type, header_image: steamCover, genres: [{ id: "1" }] },
+    },
+  };
 }
 
 test("Steam exposes games, DLCs and demos with Store covers", async () => {
