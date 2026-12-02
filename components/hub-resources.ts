@@ -6,6 +6,13 @@ export type HubResource = {
 };
 export const hubResources: readonly HubResource[] = [
   {
+    application: "FinWell",
+    title: "Privacy Policy",
+    description:
+      "Read how FinWell handles financial data, sign-in, and the optional AI assistant.",
+    href: "/finwell/privacy-policy",
+  },
+  {
     application: "SonicRelay",
     title: "Privacy Policy",
     description:

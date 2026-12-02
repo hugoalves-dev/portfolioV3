@@ -43,6 +43,7 @@ npm run build
 | `/` | `out/index.html` |
 | `/en` | `out/en.html` |
 | `/hub` | `out/hub.html` |
+| `/finwell/privacy-policy` | `out/finwell/privacy-policy.html` |
 | `/sonicrelay/privacy-policy` | `out/sonicrelay/privacy-policy.html` |
 | `/the-universe-decides/privacy-policy` | `out/the-universe-decides/privacy-policy.html` |
 
