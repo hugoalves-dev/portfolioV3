@@ -105,7 +105,8 @@ test("worker caches sanitized payload for 60 seconds without caching CORS", asyn
     },
     cache: {
       match: async (key) =>
-        key.url === "https://worker.test/api/activity"
+        key.url === "https://worker.test/api/activity" ||
+        key.url === "https://worker.test/api/activity?cache-version=2"
           ? previousCache.clone()
           : now - storedAt < 60000
             ? cached?.clone()
