@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withSteamHistory } from "../worker/src/activity-history.ts";
 import { collectActivity } from "../worker/src/activity.ts";
+import { withSteamHistory } from "../worker/src/activity-history.ts";
 import { getSimkl } from "../worker/src/providers/simkl.ts";
 import { getSpotify } from "../worker/src/providers/spotify.ts";
 import { getSteam } from "../worker/src/providers/steam.ts";
@@ -748,7 +748,6 @@ test("Steam retries transient Store failures and reuses a successful classificat
   assert.equal(lookups, 3);
 });
 
-
 test("Steam excludes Soundpad and Soundpad Demo from live and recent activity", async () => {
   const soundpad = {
     type: "game",
@@ -782,7 +781,11 @@ test("Steam excludes Soundpad and Soundpad Demo from live and recent activity", 
           return {
             response: {
               games: [
-                { appid: Number(appId), name: "Soundpad", playtime_2weeks: 100 },
+                {
+                  appid: Number(appId),
+                  name: "Soundpad",
+                  playtime_2weeks: 100,
+                },
                 { appid: 730, name: "Counter-Strike", playtime_2weeks: 10 },
               ],
             },
