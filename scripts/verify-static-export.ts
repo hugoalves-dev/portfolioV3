@@ -8,6 +8,7 @@ const expectedRoutes = [
   "en.html",
   "hub.html",
   "finwell/privacy-policy.html",
+  "garagem/privacy-policy.html",
   "sonicrelay/privacy-policy.html",
   "the-universe-decides/privacy-policy.html",
   "sitemap.xml",
@@ -140,6 +141,7 @@ export async function verifyStaticExport(root: string): Promise<void> {
     `${origin}/en`,
     `${origin}/hub`,
     `${origin}/finwell/privacy-policy`,
+    `${origin}/garagem/privacy-policy`,
     `${origin}/sonicrelay/privacy-policy`,
     `${origin}/the-universe-decides/privacy-policy`,
   ]) {

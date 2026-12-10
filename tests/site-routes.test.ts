@@ -12,6 +12,7 @@ test("discovers locale routes and keeps existing public paths", async () => {
     "/en",
     "/hub",
     "/finwell/privacy-policy",
+    "/garagem/privacy-policy",
     "/sonicrelay/privacy-policy",
     "/the-universe-decides/privacy-policy",
   ]) {
