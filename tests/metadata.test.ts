@@ -32,10 +32,11 @@ async function makeExportFixture() {
     ),
     "hub.html": "<html><body>hub</body></html>",
     "finwell/privacy-policy.html": "<html><body>privacy</body></html>",
+    "garagem/privacy-policy.html": "<html><body>privacy</body></html>",
     "sonicrelay/privacy-policy.html": "<html><body>privacy</body></html>",
     "the-universe-decides/privacy-policy.html":
       "<html><body>privacy</body></html>",
-    "sitemap.xml": `<?xml version="1.0"?><urlset><url><loc>https://hugodotnet.dev/</loc><xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugodotnet.dev/"/><xhtml:link rel="alternate" hreflang="en" href="https://hugodotnet.dev/en"/><xhtml:link rel="alternate" hreflang="x-default" href="https://hugodotnet.dev/"/></url><url><loc>https://hugodotnet.dev/en</loc><xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugodotnet.dev/"/><xhtml:link rel="alternate" hreflang="en" href="https://hugodotnet.dev/en"/><xhtml:link rel="alternate" hreflang="x-default" href="https://hugodotnet.dev/"/></url><url><loc>https://hugodotnet.dev/hub</loc></url><url><loc>https://hugodotnet.dev/finwell/privacy-policy</loc></url><url><loc>https://hugodotnet.dev/sonicrelay/privacy-policy</loc></url><url><loc>https://hugodotnet.dev/the-universe-decides/privacy-policy</loc></url></urlset>`,
+    "sitemap.xml": `<?xml version="1.0"?><urlset><url><loc>https://hugodotnet.dev/</loc><xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugodotnet.dev/"/><xhtml:link rel="alternate" hreflang="en" href="https://hugodotnet.dev/en"/><xhtml:link rel="alternate" hreflang="x-default" href="https://hugodotnet.dev/"/></url><url><loc>https://hugodotnet.dev/en</loc><xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugodotnet.dev/"/><xhtml:link rel="alternate" hreflang="en" href="https://hugodotnet.dev/en"/><xhtml:link rel="alternate" hreflang="x-default" href="https://hugodotnet.dev/"/></url><url><loc>https://hugodotnet.dev/hub</loc></url><url><loc>https://hugodotnet.dev/finwell/privacy-policy</loc></url><url><loc>https://hugodotnet.dev/garagem/privacy-policy</loc></url><url><loc>https://hugodotnet.dev/sonicrelay/privacy-policy</loc></url><url><loc>https://hugodotnet.dev/the-universe-decides/privacy-policy</loc></url></urlset>`,
     "sitemap-index.xml": "<sitemapindex></sitemapindex>",
     "robots.txt":
       "User-agent: *\nAllow: /\n\nSitemap: https://hugodotnet.dev/sitemap.xml",
@@ -125,6 +126,7 @@ test("sitemap includes each locale once with x-default alternatives", async () =
   );
   assert.ok(urls.includes("https://hugodotnet.dev/hub"));
   assert.ok(urls.includes("https://hugodotnet.dev/finwell/privacy-policy"));
+  assert.ok(urls.includes("https://hugodotnet.dev/garagem/privacy-policy"));
   assert.ok(urls.includes("https://hugodotnet.dev/sonicrelay/privacy-policy"));
   assert.ok(
     urls.includes("https://hugodotnet.dev/the-universe-decides/privacy-policy"),

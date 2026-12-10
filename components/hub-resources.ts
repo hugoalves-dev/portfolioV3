@@ -13,6 +13,13 @@ export const hubResources: readonly HubResource[] = [
     href: "/finwell/privacy-policy",
   },
   {
+    application: "Garagem",
+    title: "Privacy Policy",
+    description:
+      "Read how Garagem handles vehicle records, photos, sign-in, and the optional AI assistant.",
+    href: "/garagem/privacy-policy",
+  },
+  {
     application: "SonicRelay",
     title: "Privacy Policy",
     description:

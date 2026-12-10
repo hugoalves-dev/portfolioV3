@@ -44,6 +44,7 @@ npm run build
 | `/en` | `out/en.html` |
 | `/hub` | `out/hub.html` |
 | `/finwell/privacy-policy` | `out/finwell/privacy-policy.html` |
+| `/garagem/privacy-policy` | `out/garagem/privacy-policy.html` |
 | `/sonicrelay/privacy-policy` | `out/sonicrelay/privacy-policy.html` |
 | `/the-universe-decides/privacy-policy` | `out/the-universe-decides/privacy-policy.html` |
 
